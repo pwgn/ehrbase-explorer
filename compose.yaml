@@ -1,0 +1,118 @@
+# One-command demo: EHRbase, its Postgres, ~20 synthetic patients and the
+# explorer, built from this checkout.
+#
+#   docker compose up -d --build --wait   # first start takes a minute or two
+#   open http://127.0.0.1:8090
+#   docker compose down -v                # stop and delete the demo data
+#
+# For a try-out only. The passwords below are inline, public and demo-only;
+# for development against a CDR you keep, use cdr/ (see the README).
+#
+# Only the explorer is published, on loopback. EHRbase and Postgres sit on an
+# internal network with no route out and no published ports: the explorer's
+# read-only proxy is the only way in.
+name: ehrbase-explorer-demo
+
+x-demo-passwords:
+  # Demo-only credentials. Not secret: the database is unreachable from outside.
+  POSTGRES_PASSWORD: &pg-pass demo-postgres
+  EHRBASE_DB_ADMIN_PASSWORD: &db-admin-pass demo-ehrbase-admin
+  EHRBASE_DB_PASSWORD: &db-pass demo-ehrbase
+
+networks:
+  cdr:
+    internal: true
+  web: {}
+
+volumes:
+  postgres: {}
+
+services:
+  postgres:
+    image: ehrbase/ehrbase-v2-postgres:16.2
+    networks: [cdr]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: *pg-pass
+      EHRBASE_USER_ADMIN: ehrbase
+      EHRBASE_PASSWORD_ADMIN: *db-admin-pass
+      EHRBASE_USER: ehrbase_restricted
+      EHRBASE_PASSWORD: *db-pass
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ehrbase"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  ehrbase:
+    image: ehrbase/ehrbase:2.24.0
+    networks: [cdr]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/ehrbase
+      DB_USER_ADMIN: ehrbase
+      DB_PASS_ADMIN: *db-admin-pass
+      DB_USER: ehrbase_restricted
+      DB_PASS: *db-pass
+      SERVER_NODENAME: local.ehrbase.org
+      # No auth: nothing but the explorer can reach EHRbase.
+      SECURITY_AUTHTYPE: NONE
+      SECURITY_AUTHADMINPASSWORD: *db-admin-pass
+      MANAGEMENT_ENDPOINTS_WEB_EXPOSURE: health
+      MANAGEMENT_ENDPOINTS_WEB_ACCESS: PUBLIC
+      MANAGEMENT_ENDPOINT_HEALTH_ENABLED: "true"
+      MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/ehrbase/management/health/readiness | grep -q UP"]
+      interval: 10s
+      timeout: 5s
+      start_period: 120s
+      retries: 30
+
+  # Uploads the templates and synthetic patients, then exits. Reruns skip
+  # what's already there, so `up` again is harmless.
+  seed:
+    build:
+      context: cdr/templates
+      dockerfile_inline: |
+        FROM docker.io/library/alpine:3.22
+        RUN apk add --no-cache bash curl jq coreutils
+    networks: [cdr]
+    depends_on:
+      ehrbase:
+        condition: service_healthy
+    environment:
+      EHRBASE_URL: http://ehrbase:8080/ehrbase
+    volumes:
+      - ./cdr/seed.sh:/seed/seed.sh:ro
+      - ./cdr/templates:/seed/templates:ro
+    command: ["bash", "/seed/seed.sh"]
+    restart: "no"
+
+  explorer:
+    build: .
+    # To run a released image instead of building:
+    # image: ghcr.io/pwgn/ehrbase-explorer:<version>
+    networks: [cdr, web]
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+    environment:
+      EHRBASE_URL: http://ehrbase:8080
+    ports:
+      - "127.0.0.1:8090:8080"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1:8080/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5

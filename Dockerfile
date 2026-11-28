@@ -1,4 +1,6 @@
-FROM docker.io/library/node:22 AS build
+# dist/ is the same on every platform, so a multi-arch build runs this stage
+# once, natively, instead of under emulation.
+FROM --platform=$BUILDPLATFORM docker.io/library/node:22 AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci

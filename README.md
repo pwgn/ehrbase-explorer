@@ -51,6 +51,25 @@ in the environment of `npm run dev` or the container:
 Give the explorer an account with the least access that works: it only needs
 to read. The `cdr/` stack can run with basic auth to try this; see `cdr/.env.example`.
 
+## Demo
+
+`compose.yaml` at the root runs everything in one go: EHRbase 2.24.0, its
+Postgres, the `cdr/seed.sh` synthetic patients and the explorer, built from
+this checkout. Only the explorer is published, on `127.0.0.1:8090`; EHRbase
+and Postgres are on an internal network with no route out, reachable only
+through the explorer's read-only proxy.
+
+```sh
+docker compose up -d --build --wait   # a minute or two the first time
+# http://127.0.0.1:8090
+docker compose down -v                # stop and delete the demo data
+```
+
+Its passwords are inline and demo-only, and the data is in a named volume, so
+`down -v` resets it. For development against a CDR you keep, use `cdr/`
+(below). `scripts/demo-smoke.sh` starts the demo from nothing and checks it
+from outside; CI runs it on every pull request.
+
 ## Local CDR
 
 `cdr/compose.yaml` runs EHRbase 2.24.0 and its Postgres, with EHRbase published
@@ -98,6 +117,7 @@ npm install
 npm run dev       # http://localhost:9001
 npm run build
 npm run lint
+npm run check:urls   # after build: dist/ may name only allowlisted hosts
 ```
 
 `npm run dev:box` binds `0.0.0.0:9001` instead and polls for file changes. Use it only behind the dev
@@ -179,6 +199,9 @@ go in `cdr/templates/` and are uploaded by `seed.sh`.
 > **Port 8080:** the container listens on 8080, not 80 as in earlier versions.
 > Update `-p …:80` mappings to `-p …:8080`.
 
+Tagged releases are published as `ghcr.io/pwgn/ehrbase-explorer:<version>`
+(amd64 and arm64, with provenance and an SBOM); or build it yourself.
+
 Multi-stage build: Node builds `dist/`, unprivileged nginx (uid 101, port
 8080) serves it and proxies the read-only part of `/ehrbase/*` (see
 [Requirements](#requirements)) to `EHRBASE_URL`: scheme, host and port, with
@@ -227,6 +250,9 @@ hot reload needs inline scripts. Hosting `dist/` elsewhere? Copy them.
 - `src/views/` – Browse views (overview, templates, patient list, patient, composition, field explorer, breadcrumbs) and the AQL view
 - `src/components/ui/` – shadcn/ui-style primitives (button, card, badge, table, alert, …)
 - `src/components/` – shared tables, field tree, template list, empty/loading/error states
+- `compose.yaml` – one-command demo (EHRbase, Postgres, seed, explorer)
+- `scripts/` – bundle URL check and the demo smoke test
+- `.github/workflows/` – CI (lint, build, URL check, demo smoke test) and the tagged image release
 - `cdr/` – local EHRbase + Postgres (`compose.yaml`), templates and `seed.sh`
 - `nginx/default.conf.template` – production server config (rendered with `envsubst` by the nginx image)
 

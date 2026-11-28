@@ -8,3 +8,7 @@ cdr
 .env
 *.local
 PLAN.md
+# Not part of the image; keeps edits to them from busting the build cache.
+compose.yaml
+scripts
+.github
