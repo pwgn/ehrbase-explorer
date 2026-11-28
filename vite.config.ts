@@ -1,53 +1,70 @@
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
-import { defineConfig, type Plugin } from 'vite'
+import { defineConfig, type Connect, type Plugin } from 'vite'
 
-// EHRbase from cdr/compose.yaml. Proxying keeps the browser on one
-// origin, so EHRbase needs no CORS config.
-const ehrbaseUrl = process.env.EHRBASE_URL ?? 'http://localhost:8081'
+// EHRbase settings, the same variables as the container (see
+// nginx/19-ehrbase-env.envsh). EHRbase from cdr/compose.yaml by default:
+// scheme, host and port, with EHRbase on its default /ehrbase context path.
+const ehrbaseUrl = (process.env.EHRBASE_URL ?? 'http://localhost:8081').replace(/\/$/, '')
 
-// Credentials for EHRbase, added by the proxy so they never reach the browser
-// (same variables as the container; see nginx/19-ehrbase-auth.envsh).
-function ehrbaseAuthorization(): string | undefined {
+// Checked when the dev or preview server starts, not when the config loads,
+// so a build doesn't depend on these. Returns the Authorization header the
+// proxy adds, so credentials never reach the browser.
+function readEhrbaseAuth(): string | undefined {
+  if (URL.parse(ehrbaseUrl)?.pathname !== '/')
+    throw new Error(`EHRBASE_URL takes scheme, host and port only (EHRbase on /ehrbase), not a path: ${ehrbaseUrl}`)
   const { EHRBASE_USER: user, EHRBASE_PASSWORD: password, EHRBASE_AUTHORIZATION: header } = process.env
   if (user && header) throw new Error('Set EHRBASE_USER/EHRBASE_PASSWORD or EHRBASE_AUTHORIZATION, not both')
-  if (user) {
-    if (!password) throw new Error('EHRBASE_USER is set but EHRBASE_PASSWORD is empty')
-    return `Basic ${Buffer.from(`${user}:${password}`).toString('base64')}`
-  }
-  return header || undefined
+  if (password && !user) throw new Error('EHRBASE_PASSWORD is set but EHRBASE_USER is empty')
+  if (user && !password) throw new Error('EHRBASE_USER is set but EHRBASE_PASSWORD is empty')
+  return user ? `Basic ${Buffer.from(`${user}:${password}`).toString('base64')}` : header || undefined
 }
-const authorization = ehrbaseAuthorization()
+let authorization: string | undefined
 
 const API = '/ehrbase/rest/openehr/v1/'
 const AQL = `${API}query/aql`
+// Path syntax the app never sends and EHRbase (Tomcat) may read differently
+// from this check: `;` parameters (`..;`), encoded `.`, `/` or `\`, `\`, `//`
+// and dot segments. Same pattern as nginx/default.conf.template.
+const UNSAFE_PATH = /;|%2[ef]|%5c|\\|\/\/|\/\.\.?(\/|$)/i
 
 // The proxy is read-only, like nginx/default.conf.template (keep them in
 // step): reads in the openEHR REST API, plus POSTed AQL queries. Anything
-// else under /ehrbase is refused before it reaches the proxy.
-function ehrbaseGuard(): Plugin {
+// else under /ehrbase is refused before it reaches the proxy. Mounted on
+// every path rather than on '/ehrbase', so it sees all that the proxy sees.
+const guard: Connect.NextHandleFunction = (req, res, next) => {
+  const url = req.url ?? ''
+  if (!url.startsWith('/ehrbase')) return next()
+  const path = url.split('?')[0]
+  const method = req.method ?? ''
+  let status = 0
+  if (UNSAFE_PATH.test(path)) status = 400
+  else if (path === AQL) status = ['GET', 'HEAD', 'POST'].includes(method) ? 0 : 405
+  else if (path.startsWith(API)) status = ['GET', 'HEAD'].includes(method) ? 0 : 405
+  else status = 404
+  if (!status) return next()
+  res.statusCode = status
+  res.end()
+}
+
+function ehrbaseProxy(): Plugin {
   return {
-    name: 'ehrbase-guard',
+    name: 'ehrbase-proxy',
+    // `vite preview` reuses server.proxy, so it gets the same guard.
     configureServer(server) {
-      server.middlewares.use('/ehrbase', (req, res, next) => {
-        // Mounted on /ehrbase, so req.url is the rest; originalUrl is the full
-        // path. Check the normalised path and forward exactly that, so dot
-        // segments can't make EHRbase see a different path than was checked.
-        const url = new URL(req.originalUrl ?? '', 'http://localhost')
-        const path = url.pathname
-        req.url = path.slice('/ehrbase'.length) + url.search
-        const allowed = path === AQL ? ['GET', 'HEAD', 'POST'] : path.startsWith(API) ? ['GET', 'HEAD'] : []
-        if (allowed.includes(req.method ?? '')) return next()
-        res.statusCode = allowed.length ? 405 : 404
-        res.end()
-      })
+      authorization = readEhrbaseAuth()
+      server.middlewares.use(guard)
+    },
+    configurePreviewServer(server) {
+      authorization = readEhrbaseAuth()
+      server.middlewares.use(guard)
     },
   }
 }
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), tailwindcss(), ehrbaseGuard()],
+  plugins: [react(), tailwindcss(), ehrbaseProxy()],
   server: {
     // Binds 127.0.0.1 by default; `npm run dev:box` binds 0.0.0.0 for the
     // dev box, which serves it at https://ehrbase-explorer.dev.lokalhost.one.
@@ -57,6 +74,7 @@ export default defineConfig({
     // The dev box (gVisor) gets no file-change events for edits made from the
     // host through the bind mount, so `dev:box` polls instead.
     watch: process.env.VITE_POLL ? { usePolling: true, interval: 300 } : undefined,
+    // Proxying keeps the browser on one origin, so EHRbase needs no CORS config.
     proxy: {
       '/ehrbase': {
         target: ehrbaseUrl,

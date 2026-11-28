@@ -27,8 +27,10 @@ The app talks to EHRbase through its own proxy (Vite in development, nginx in
 the container), and that proxy is **read-only**. It forwards only what the app
 uses: `GET`/`HEAD` in the openEHR REST API (`/ehrbase/rest/openehr/v1/…`) and
 `POST` to `…/query/aql`. Anything else gets `405`, and the rest of EHRbase
-(admin and management APIs) gets `404`. The two configs are kept in step:
-`nginx/default.conf.template` and `ehrbaseGuard` in `vite.config.ts`.
+(admin and management APIs) gets `404`. Paths with syntax the app never sends
+(`;`, `//`, dot segments, encoded `.`, `/` or `\`) get `400`, so EHRbase can't
+read a path differently from the proxy. The two configs are kept in step:
+`nginx/default.conf.template` and the guard in `vite.config.ts`.
 
 > **Note:** the app has no login of its own. Anyone who can reach it can read
 > every record the EHRbase account behind it can read. Run it on localhost (the
@@ -43,7 +45,7 @@ in the environment of `npm run dev` or the container:
 | Variable | Meaning |
 | --- | --- |
 | `EHRBASE_USER`, `EHRBASE_PASSWORD` | Basic auth (`SECURITY_AUTHTYPE=BASIC` in EHRbase) |
-| `EHRBASE_PASSWORD_FILE` | Container only: read the password from a file, e.g. a Docker secret |
+| `EHRBASE_PASSWORD_FILE` | Container only: read the password from a file, e.g. a Docker secret. Prefer it to `EHRBASE_PASSWORD`, which stays readable in the container's environment (`docker inspect`) |
 | `EHRBASE_AUTHORIZATION` | The whole header value instead, e.g. `Bearer <token>` |
 
 Give the explorer an account with the least access that works: it only needs
@@ -188,7 +190,8 @@ podman run -d --rm --name ehrbase-explorer -p 127.0.0.1:8090:80 ehrbase-explorer
 On a shared network with the EHRbase container, point it there instead:
 `-e EHRBASE_URL=http://ehrbase:8080`. Add `-e EHRBASE_USER=… -e EHRBASE_PASSWORD=…`
 for an EHRbase with basic auth ([EHRbase credentials](#ehrbase-credentials)).
-The container won't start if the credentials are set inconsistently.
+The container won't start if the credentials are set inconsistently, or if
+`EHRBASE_URL` has a path; the dev server checks the same when it starts.
 
 ## Layout
 

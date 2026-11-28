@@ -1,0 +1,49 @@
+#!/bin/sh
+# Sourced by the nginx image's entrypoint before it renders the templates.
+# Checks EHRBASE_URL and sets EHRBASE_AUTHORIZATION, the Authorization header
+# nginx sends to EHRbase:
+#   EHRBASE_USER + EHRBASE_PASSWORD (or EHRBASE_PASSWORD_FILE)  → Basic auth
+#   EHRBASE_AUTHORIZATION, e.g. "Bearer <token>"                → sent as is
+#   none of them                                                → no header
+# A sourced script shares the entrypoint's shell, so it avoids `set` and exits
+# only to stop the container on a bad configuration.
+
+ehrbase_env_fail() {
+    echo "19-ehrbase-env.envsh: $1" >&2
+    exit 1
+}
+
+# Scheme, host and port only: nginx passes the request path on unchanged, and
+# the app expects EHRbase's default /ehrbase context path.
+EHRBASE_URL=${EHRBASE_URL%/}
+case "$EHRBASE_URL" in
+    http://*/* | https://*/*) ehrbase_env_fail "EHRBASE_URL takes scheme, host and port only (EHRbase on /ehrbase), not a path: $EHRBASE_URL" ;;
+    http://?* | https://?*) ;;
+    *) ehrbase_env_fail "EHRBASE_URL must start with http:// or https://: $EHRBASE_URL" ;;
+esac
+export EHRBASE_URL
+
+if [ -n "${EHRBASE_PASSWORD_FILE:-}" ]; then
+    [ -z "${EHRBASE_PASSWORD:-}" ] || ehrbase_env_fail "set EHRBASE_PASSWORD or EHRBASE_PASSWORD_FILE, not both"
+    [ -r "$EHRBASE_PASSWORD_FILE" ] || ehrbase_env_fail "can't read EHRBASE_PASSWORD_FILE"
+    EHRBASE_PASSWORD=$(cat "$EHRBASE_PASSWORD_FILE")
+fi
+
+if [ -n "${EHRBASE_USER:-}" ]; then
+    [ -z "${EHRBASE_AUTHORIZATION:-}" ] ||
+        ehrbase_env_fail "set EHRBASE_USER/EHRBASE_PASSWORD or EHRBASE_AUTHORIZATION, not both"
+    [ -n "${EHRBASE_PASSWORD:-}" ] || ehrbase_env_fail "EHRBASE_USER is set but EHRBASE_PASSWORD is empty"
+    EHRBASE_AUTHORIZATION="Basic $(printf '%s:%s' "$EHRBASE_USER" "$EHRBASE_PASSWORD" | base64 | tr -d '\n')"
+elif [ -n "${EHRBASE_PASSWORD:-}" ]; then
+    ehrbase_env_fail "EHRBASE_PASSWORD or EHRBASE_PASSWORD_FILE is set but EHRBASE_USER is empty"
+fi
+
+# The value is pasted into a quoted nginx directive; refuse anything that
+# could end the string or be read as a variable.
+case "${EHRBASE_AUTHORIZATION:-}" in
+    *'"'* | *'$'* | *'\'* | *';'* | *'
+'*) ehrbase_env_fail "EHRBASE_AUTHORIZATION contains characters nginx can't take" ;;
+esac
+
+export EHRBASE_AUTHORIZATION="${EHRBASE_AUTHORIZATION:-}"
+unset -f ehrbase_env_fail

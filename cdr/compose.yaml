@@ -44,7 +44,8 @@ services:
       # EHRBASE_USER/EHRBASE_PASSWORD account, to test the explorer against it.
       SECURITY_AUTHTYPE: ${EHRBASE_AUTHTYPE:-NONE}
       SECURITY_AUTHUSER: ${EHRBASE_USER:-ehrbase-user}
-      SECURITY_AUTHPASSWORD: ${EHRBASE_PASSWORD:-}
+      # Never empty: defaults to the DB password, like the admin one below.
+      SECURITY_AUTHPASSWORD: ${EHRBASE_PASSWORD:-${EHRBASE_DB_PASSWORD:?set in .env}}
       # Replaces EHRbase's well-known default admin password.
       SECURITY_AUTHADMINPASSWORD: ${EHRBASE_ADMIN_PASSWORD:-${EHRBASE_DB_ADMIN_PASSWORD:?set in .env}}
       MANAGEMENT_ENDPOINTS_WEB_EXPOSURE: health
