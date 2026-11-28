@@ -2,3 +2,9 @@ node_modules
 dist
 Dockerfile
 .dockerignore
+.git
+# The local CDR (its Postgres data dir is unreadable) and anything secret or local.
+cdr
+.env
+*.local
+PLAN.md

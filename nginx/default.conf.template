@@ -2,10 +2,40 @@ server {
     listen 80;
     root /usr/share/nginx/html;
 
-    # Same-origin proxy to EHRbase, mirroring the Vite dev proxy.
-    location /ehrbase/ {
+    # Same-origin proxy to EHRbase, mirroring the Vite dev proxy. It's
+    # read-only: the app only reads and runs AQL queries, so that is all it
+    # lets through. Keep the rules in step with ehrbaseGuard in vite.config.ts.
+
+    # AQL is read-only by definition. The fixed upstream path means only this
+    # exact (normalised) path is ever POSTed to.
+    location = /ehrbase/rest/openehr/v1/query/aql {
+        if ($request_method !~ ^(GET|HEAD|POST)$) {
+            return 405;
+        }
+        proxy_pass ${EHRBASE_URL}/ehrbase/rest/openehr/v1/query/aql;
+        proxy_set_header Host $proxy_host;
+        # Credentials for EHRbase, from EHRBASE_USER/EHRBASE_PASSWORD or
+        # EHRBASE_AUTHORIZATION (see nginx/19-ehrbase-auth.envsh). This also drops
+        # any Authorization header the browser sends; nginx omits it when empty.
+        proxy_set_header Authorization "${EHRBASE_AUTHORIZATION}";
+    }
+
+    # Everything else in the openEHR REST API: reads only.
+    location /ehrbase/rest/openehr/v1/ {
+        if ($request_method !~ ^(GET|HEAD)$) {
+            return 405;
+        }
         proxy_pass ${EHRBASE_URL};
         proxy_set_header Host $proxy_host;
+        # Credentials for EHRbase, from EHRBASE_USER/EHRBASE_PASSWORD or
+        # EHRBASE_AUTHORIZATION (see nginx/19-ehrbase-auth.envsh). This also drops
+        # any Authorization header the browser sends; nginx omits it when empty.
+        proxy_set_header Authorization "${EHRBASE_AUTHORIZATION}";
+    }
+
+    # The rest of EHRbase (admin and management APIs, status, …) isn't proxied.
+    location /ehrbase/ {
+        return 404;
     }
 
     location / {
