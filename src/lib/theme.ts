@@ -1,5 +1,6 @@
-// Light/dark theme. index.html sets the initial `dark` class before first paint
-// (stored choice, else the system preference); this keeps React in sync with it.
+// Light/dark theme. public/theme-init.js, loaded by index.html, sets the initial
+// `dark` class before first paint (stored choice, else the system preference);
+// this keeps React in sync with it.
 import { useSyncExternalStore } from 'react'
 
 export type Theme = 'light' | 'dark'

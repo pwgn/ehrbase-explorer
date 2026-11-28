@@ -8,8 +8,23 @@ map $request_uri $ehrbase_unsafe_path {
 }
 
 server {
-    listen 80;
+    # Unprivileged image: runs as the nginx user, so a port above 1024.
+    listen 8080;
     root /usr/share/nginx/html;
+    server_tokens off;
+
+    # The page may load and connect to its own origin only: no CDNs, fonts,
+    # analytics or other hosts, so the browser can't send records elsewhere
+    # even if a dependency tried. Styles allow 'unsafe-inline' because
+    # CodeMirror injects <style> elements and React sets style attributes;
+    # fonts allow data: because Vite inlines the smallest font files.
+    # `always` adds them to error responses too. No location below sets its
+    # own add_header, which would drop these.
+    add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy no-referrer always;
+    add_header Cross-Origin-Opener-Policy same-origin always;
+    add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
 
     # Same-origin proxy to EHRbase, mirroring the Vite dev proxy. It's
     # read-only: the app only reads and runs AQL queries, so that is all it
