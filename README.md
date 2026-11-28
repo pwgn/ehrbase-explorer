@@ -109,7 +109,9 @@ origin, EHRbase needs no CORS config.
 
 - **No outside requests.** The app loads nothing from other hosts (no CDN, web
   fonts, analytics or telemetry) and sends data nowhere but its own proxy, and
-  from there to EHRbase. CI checks that the built bundle names no outside host.
+  from there to EHRbase. CI checks that the built bundle names no outside
+  host beyond a short allowlist (XML namespaces and React's error-page link,
+  neither of which it fetches).
 - **Enforced by the browser.** The container sends a strict Content Security
   Policy: scripts, styles, fonts and images from its own origin only, and
   `connect-src 'self'`, so a dependency that starts calling out is blocked. It
@@ -117,8 +119,8 @@ origin, EHRbase needs no CORS config.
   trusted code. It also sends `nosniff`, `no-referrer` and
   `frame-ancestors 'none'`. Hosting `dist/` elsewhere? Copy the headers from
   `nginx/default.conf.template`.
-- **Nothing kept in the browser** but the theme choice (`localStorage`).
-  Query results live in memory until the tab closes.
+- **Nothing stored in the browser** but the theme choice (`localStorage`).
+  Query results are kept in memory only, never written to browser storage.
 - **Logs:** nginx writes an access log to stdout, as the official image does.
   Request paths in it contain EHR ids, composition ids and template ids; AQL
   queries are sent in the request body and aren't logged. URL fragments
@@ -130,7 +132,7 @@ origin, EHRbase needs no CORS config.
 - **EHRbase:** tested with 2.24.0, without authentication and with basic auth.
   It uses the openEHR REST API v1 and AQL, so other 2.x versions likely work;
   reports welcome.
-- **Browsers:** current Chrome, Firefox, Safari and Edge.
+- **Browsers:** tested in Chromium; current Firefox and Safari should work.
 - **Container:** amd64 and arm64; Docker or Podman.
 - **Development:** Node 22.
 
@@ -144,7 +146,7 @@ npm run lint
 npm run check:urls   # after build: dist/ may name only allowlisted hosts
 ```
 
-`cdr/` runs an EHRbase to develop against (`cd cdr && cp .env.example .env &&
+`cdr/` runs an EHRbase to develop against (`cd cdr && cp -n .env.example .env &&
 docker compose up -d --wait && ./seed.sh`), or set `EHRBASE_URL` to point the
 dev server at another one. [CONTRIBUTING.md](CONTRIBUTING.md) covers the local
 CDR, the code layout and conventions. `scripts/demo-smoke.sh` starts the demo

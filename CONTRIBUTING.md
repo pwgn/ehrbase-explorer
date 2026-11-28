@@ -15,7 +15,7 @@ You need Node 22 and Docker (or Podman) with Compose v2.
 
 ```sh
 npm install
-(cd cdr && cp .env.example .env && docker compose up -d --wait && ./seed.sh)
+(cd cdr && cp -n .env.example .env && docker compose up -d --wait && ./seed.sh)
 npm run dev       # http://localhost:9001
 ```
 
@@ -39,7 +39,7 @@ passwords come from `cdr/.env` (git-ignored).
 
 ```sh
 cd cdr
-cp .env.example .env            # then set real passwords
+cp -n .env.example .env            # then set real passwords
 docker compose up -d --wait     # EHRbase takes ~30 s to become healthy
 ./seed.sh                       # needs curl, jq, GNU date
 ```
