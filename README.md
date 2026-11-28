@@ -45,7 +45,7 @@ in the environment of `npm run dev` or the container:
 | Variable | Meaning |
 | --- | --- |
 | `EHRBASE_USER`, `EHRBASE_PASSWORD` | Basic auth (`SECURITY_AUTHTYPE=BASIC` in EHRbase) |
-| `EHRBASE_PASSWORD_FILE` | Container only: read the password from a file, e.g. a Docker secret. Prefer it to `EHRBASE_PASSWORD`, which stays readable in the container's environment (`docker inspect`) |
+| `EHRBASE_PASSWORD_FILE` | Container only: read the password from a file, e.g. a Docker secret. It must be readable by uid 101, the user nginx runs as (e.g. mode `0444`, or a compose secret with `uid: "101"`). Prefer it to `EHRBASE_PASSWORD`, which stays readable in the container's environment (`docker inspect`) |
 | `EHRBASE_AUTHORIZATION` | The whole header value instead, e.g. `Bearer <token>` |
 
 Give the explorer an account with the least access that works: it only needs
@@ -175,6 +175,9 @@ reset `cdr/data/` first when the Postgres major version changes. New templates
 go in `cdr/templates/` and are uploaded by `seed.sh`.
 
 ## Container
+
+> **Port 8080:** the container listens on 8080, not 80 as in earlier versions.
+> Update `-p …:80` mappings to `-p …:8080`.
 
 Multi-stage build: Node builds `dist/`, unprivileged nginx (uid 101, port
 8080) serves it and proxies the read-only part of `/ehrbase/*` (see

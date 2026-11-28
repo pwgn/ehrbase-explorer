@@ -7,6 +7,17 @@ map $request_uri $ehrbase_unsafe_path {
     default 0;
 }
 
+# Hashed bundles can be cached for good; the unhashed app shell (index.html,
+# theme-init.js, favicon) must be revalidated so a redeploy shows up. Proxied
+# EHRbase responses keep their own headers (an empty value adds none). Set
+# here rather than per location, because an add_header in a location would
+# drop the server-level headers below.
+map $uri $cache_control {
+    ~^/assets/  "public, max-age=31536000, immutable";
+    ~^/ehrbase/ "";
+    default     "no-cache";
+}
+
 server {
     # Unprivileged image: runs as the nginx user, so a port above 1024.
     listen 8080;
@@ -25,6 +36,7 @@ server {
     add_header Referrer-Policy no-referrer always;
     add_header Cross-Origin-Opener-Policy same-origin always;
     add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+    add_header Cache-Control $cache_control;
 
     # Same-origin proxy to EHRbase, mirroring the Vite dev proxy. It's
     # read-only: the app only reads and runs AQL queries, so that is all it

@@ -15,10 +15,11 @@ ehrbase_env_fail() {
 
 # The image renders the config into /tmp/conf.d (see the Dockerfile), so /tmp
 # is the only place it writes and the root filesystem can be read-only.
-if [ -n "${NGINX_ENVSUBST_OUTPUT_DIR:-}" ]; then
-    mkdir -p "$NGINX_ENVSUBST_OUTPUT_DIR" 2>/dev/null && [ -w "$NGINX_ENVSUBST_OUTPUT_DIR" ] ||
-        ehrbase_env_fail "can't write $NGINX_ENVSUBST_OUTPUT_DIR; with a read-only root filesystem, mount a tmpfs on /tmp"
-fi
+# /etc/nginx/conf.d links there, so no other directory works.
+[ "${NGINX_ENVSUBST_OUTPUT_DIR:-}" = /tmp/conf.d ] ||
+    ehrbase_env_fail "NGINX_ENVSUBST_OUTPUT_DIR must stay /tmp/conf.d (nginx includes it through /etc/nginx/conf.d)"
+mkdir -p /tmp/conf.d 2>/dev/null && [ -w /tmp/conf.d ] ||
+    ehrbase_env_fail "can't write /tmp/conf.d; with a read-only root filesystem, mount a tmpfs on /tmp"
 
 # Scheme, host and port only: nginx passes the request path on unchanged, and
 # the app expects EHRbase's default /ehrbase context path.
@@ -32,7 +33,8 @@ export EHRBASE_URL
 
 if [ -n "${EHRBASE_PASSWORD_FILE:-}" ]; then
     [ -z "${EHRBASE_PASSWORD:-}" ] || ehrbase_env_fail "set EHRBASE_PASSWORD or EHRBASE_PASSWORD_FILE, not both"
-    [ -r "$EHRBASE_PASSWORD_FILE" ] || ehrbase_env_fail "can't read EHRBASE_PASSWORD_FILE"
+    [ -r "$EHRBASE_PASSWORD_FILE" ] ||
+        ehrbase_env_fail "can't read EHRBASE_PASSWORD_FILE ($EHRBASE_PASSWORD_FILE) as uid $(id -u); make it readable by that user"
     EHRBASE_PASSWORD=$(cat "$EHRBASE_PASSWORD_FILE")
 fi
 
