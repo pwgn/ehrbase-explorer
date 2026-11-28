@@ -143,6 +143,7 @@ npm install
 npm run dev          # http://localhost:9001, proxies to EHRbase at localhost:8081
 npm run build        # type check and production build
 npm run lint
+npm test             # unit tests (Vitest)
 npm run check:urls   # after build: dist/ may name only allowlisted hosts
 ```
 

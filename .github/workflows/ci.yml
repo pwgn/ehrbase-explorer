@@ -25,6 +25,7 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run build
+      - run: npm test
       # The bundle may name no host outside the allowlist; see the script.
       - run: npm run check:urls
 
