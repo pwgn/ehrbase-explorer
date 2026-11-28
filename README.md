@@ -45,7 +45,7 @@ in the environment of `npm run dev` or the container:
 | Variable | Meaning |
 | --- | --- |
 | `EHRBASE_USER`, `EHRBASE_PASSWORD` | Basic auth (`SECURITY_AUTHTYPE=BASIC` in EHRbase) |
-| `EHRBASE_PASSWORD_FILE` | Container only: read the password from a file, e.g. a Docker secret. Prefer it to `EHRBASE_PASSWORD`, which stays readable in the container's environment (`docker inspect`) |
+| `EHRBASE_PASSWORD_FILE` | Container only: read the password from a file, e.g. a Docker secret. It must be readable by uid 101, the user nginx runs as (e.g. mode `0444`, or a compose secret with `uid: "101"`). Prefer it to `EHRBASE_PASSWORD`, which stays readable in the container's environment (`docker inspect`) |
 | `EHRBASE_AUTHORIZATION` | The whole header value instead, e.g. `Bearer <token>` |
 
 Give the explorer an account with the least access that works: it only needs
@@ -164,7 +164,7 @@ oxlint's `only-export-components` rule warns.
 **Theme:** colours, radii and fonts are CSS variables in `src/index.css`. `:root` is
 light, `.dark` is dark, and `@theme inline` exposes them as Tailwind classes. To add a
 colour, define it in both `:root` and `.dark` and map it in `@theme inline`.
-`index.html` sets the `dark` class before first paint (from `localStorage`
+`public/theme-init.js`, loaded from `index.html`, sets the `dark` class before first paint (from `localStorage`
 `theme`, else the system preference), and `src/lib/theme.ts` keeps React in step.
 The fonts (Inter, JetBrains Mono) are bundled via `@fontsource-variable/*`, so
 the app works without internet access.
@@ -176,22 +176,42 @@ go in `cdr/templates/` and are uploaded by `seed.sh`.
 
 ## Container
 
-Multi-stage build: Node builds `dist/`, nginx serves it and proxies the
-read-only part of `/ehrbase/*` (see [Requirements](#requirements)) to
-`EHRBASE_URL`: scheme, host and port, with EHRbase on its default `/ehrbase`
-context path. The default is `http://host.containers.internal:8081`, i.e.
-EHRbase published on the host.
+> **Port 8080:** the container listens on 8080, not 80 as in earlier versions.
+> Update `-p …:80` mappings to `-p …:8080`.
+
+Multi-stage build: Node builds `dist/`, unprivileged nginx (uid 101, port
+8080) serves it and proxies the read-only part of `/ehrbase/*` (see
+[Requirements](#requirements)) to `EHRBASE_URL`: scheme, host and port, with
+EHRbase on its default `/ehrbase` context path. The default is
+`http://host.containers.internal:8081`, i.e. EHRbase published on the host.
 
 ```sh
 podman build -t ehrbase-explorer .
-podman run -d --rm --name ehrbase-explorer -p 127.0.0.1:8090:80 ehrbase-explorer   # http://127.0.0.1:8090
+podman run -d --rm --name ehrbase-explorer -p 127.0.0.1:8090:8080 \
+  --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
+  ehrbase-explorer   # http://127.0.0.1:8090
 ```
+
+The hardening flags are optional but recommended. Everything nginx writes (pid
+file, proxy buffers, the config it renders at start) is under `/tmp`, so a
+read-only root filesystem needs only that tmpfs; without it the container stops
+with an error rather than starting half-configured.
 
 On a shared network with the EHRbase container, point it there instead:
 `-e EHRBASE_URL=http://ehrbase:8080`. Add `-e EHRBASE_USER=… -e EHRBASE_PASSWORD=…`
 for an EHRbase with basic auth ([EHRbase credentials](#ehrbase-credentials)).
 The container won't start if the credentials are set inconsistently, or if
 `EHRBASE_URL` has a path; the dev server checks the same when it starts.
+
+Every response carries a strict Content Security Policy: the page may load
+scripts, styles, fonts and images from its own origin only, and fetch from
+nowhere else (`connect-src 'self'`). The app makes no other requests anyway
+(no CDN, web fonts or analytics); the policy makes the browser enforce that,
+so a dependency that starts calling out is blocked. It doesn't stop a script
+from navigating the whole page elsewhere; that needs trusted code. It also sends
+`nosniff`, `no-referrer` and `frame-ancestors 'none'`. The headers are in
+`nginx/default.conf.template`; the dev server doesn't send them, because Vite's
+hot reload needs inline scripts. Hosting `dist/` elsewhere? Copy them.
 
 ## Layout
 
