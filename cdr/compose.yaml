@@ -39,9 +39,19 @@ services:
       DB_USER: ehrbase_restricted
       DB_PASS: ${EHRBASE_DB_PASSWORD:?set in .env}
       SERVER_NODENAME: local.ehrbase.org
-      # No auth: local development only. Published on loopback below.
-      SECURITY_AUTHTYPE: NONE
+      # No auth by default (local development only; published on loopback
+      # below). EHRBASE_AUTHTYPE=BASIC in .env turns on basic auth with the
+      # EHRBASE_USER/EHRBASE_PASSWORD account, to test the explorer against it.
+      SECURITY_AUTHTYPE: ${EHRBASE_AUTHTYPE:-NONE}
+      SECURITY_AUTHUSER: ${EHRBASE_USER:-ehrbase-user}
+      # Never empty: defaults to the DB password, like the admin one below.
+      SECURITY_AUTHPASSWORD: ${EHRBASE_PASSWORD:-${EHRBASE_DB_PASSWORD:?set in .env}}
+      # Replaces EHRbase's well-known default admin password.
+      SECURITY_AUTHADMINPASSWORD: ${EHRBASE_ADMIN_PASSWORD:-${EHRBASE_DB_ADMIN_PASSWORD:?set in .env}}
       MANAGEMENT_ENDPOINTS_WEB_EXPOSURE: health
+      # Only health is exposed; keep it reachable without credentials for the
+      # health check below (with basic auth it would otherwise be admin-only).
+      MANAGEMENT_ENDPOINTS_WEB_ACCESS: PUBLIC
       MANAGEMENT_ENDPOINT_HEALTH_ENABLED: "true"
       MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
     ports:

@@ -19,13 +19,37 @@ shadcn/ui-style components (Radix primitives, Lucide icons). Light and dark them
 
 ## Requirements
 
-An EHRbase instance (tested with 2.24) reachable without authentication
-(`SECURITY_AUTHTYPE=NONE`), by default at `http://localhost:8081/ehrbase`.
-`cdr/` has one ready to run.
+An EHRbase instance (tested with 2.24), by default at
+`http://localhost:8081/ehrbase`, without authentication or with basic auth
+(see [EHRbase credentials](#ehrbase-credentials)). `cdr/` has one ready to run.
 
-> **Note:** the app has no login and proxies every request to EHRbase, so anyone
-> who can reach it can read and modify all records. Only run it on localhost
-> (the commands below bind to `127.0.0.1`).
+The app talks to EHRbase through its own proxy (Vite in development, nginx in
+the container), and that proxy is **read-only**. It forwards only what the app
+uses: `GET`/`HEAD` in the openEHR REST API (`/ehrbase/rest/openehr/v1/…`) and
+`POST` to `…/query/aql`. Anything else gets `405`, and the rest of EHRbase
+(admin and management APIs) gets `404`. Paths with syntax the app never sends
+(`;`, `//`, dot segments, encoded `.`, `/` or `\`) get `400`, so EHRbase can't
+read a path differently from the proxy. The two configs are kept in step:
+`nginx/default.conf.template` and the guard in `vite.config.ts`.
+
+> **Note:** the app has no login of its own. Anyone who can reach it can read
+> every record the EHRbase account behind it can read. Run it on localhost (the
+> commands below bind to `127.0.0.1`) or behind your own authenticating proxy.
+
+### EHRbase credentials
+
+The proxy adds them to every request to EHRbase, so they never reach the
+browser; it also drops any `Authorization` header the browser sends. Set them
+in the environment of `npm run dev` or the container:
+
+| Variable | Meaning |
+| --- | --- |
+| `EHRBASE_USER`, `EHRBASE_PASSWORD` | Basic auth (`SECURITY_AUTHTYPE=BASIC` in EHRbase) |
+| `EHRBASE_PASSWORD_FILE` | Container only: read the password from a file, e.g. a Docker secret. Prefer it to `EHRBASE_PASSWORD`, which stays readable in the container's environment (`docker inspect`) |
+| `EHRBASE_AUTHORIZATION` | The whole header value instead, e.g. `Bearer <token>` |
+
+Give the explorer an account with the least access that works: it only needs
+to read. The `cdr/` stack can run with basic auth to try this; see `cdr/.env.example`.
 
 ## Local CDR
 
@@ -80,7 +104,7 @@ npm run lint
 box's proxy (https://ehrbase-explorer.dev.lokalhost.one, the one host Vite
 accepts; see `allowedHosts` in `vite.config.ts`), because of the note above.
 
-The dev server proxies `/ehrbase/*` to EHRbase, so no CORS config is needed.
+The dev server proxies the read-only part of `/ehrbase/*` to EHRbase, so no CORS config is needed.
 Override the target with `EHRBASE_URL`, e.g. `EHRBASE_URL=http://localhost:8080 npm run dev`.
 
 Without Node on the host, npm can run in a container; `--network=host` lets the
@@ -152,9 +176,11 @@ go in `cdr/templates/` and are uploaded by `seed.sh`.
 
 ## Container
 
-Multi-stage build: Node builds `dist/`, nginx serves it and proxies
-`/ehrbase/*` to `EHRBASE_URL` (default `http://host.containers.internal:8081`,
-i.e. EHRbase published on the host).
+Multi-stage build: Node builds `dist/`, nginx serves it and proxies the
+read-only part of `/ehrbase/*` (see [Requirements](#requirements)) to
+`EHRBASE_URL`: scheme, host and port, with EHRbase on its default `/ehrbase`
+context path. The default is `http://host.containers.internal:8081`, i.e.
+EHRbase published on the host.
 
 ```sh
 podman build -t ehrbase-explorer .
@@ -162,7 +188,10 @@ podman run -d --rm --name ehrbase-explorer -p 127.0.0.1:8090:80 ehrbase-explorer
 ```
 
 On a shared network with the EHRbase container, point it there instead:
-`-e EHRBASE_URL=http://ehrbase:8080`.
+`-e EHRBASE_URL=http://ehrbase:8080`. Add `-e EHRBASE_USER=… -e EHRBASE_PASSWORD=…`
+for an EHRbase with basic auth ([EHRbase credentials](#ehrbase-credentials)).
+The container won't start if the credentials are set inconsistently, or if
+`EHRBASE_URL` has a path; the dev server checks the same when it starts.
 
 ## Layout
 

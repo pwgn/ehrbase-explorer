@@ -8,6 +8,7 @@
 #
 #   ./seed.sh                      # EHRbase at http://localhost:8081/ehrbase
 #   EHRBASE_URL=http://host:8080/ehrbase PATIENTS=50 ./seed.sh
+#   EHRBASE_USER=… EHRBASE_PASSWORD=… ./seed.sh   # EHRbase with basic auth
 #
 # Needs: bash, curl, jq, GNU date.
 set -euo pipefail
@@ -39,12 +40,23 @@ pick() { local a=("$@"); P=${a[RANDOM % ${#a[@]}]}; }
 NOW=$(date -u +%s)
 iso() { rnd 0 43200; T=$(date -u -d "@$((NOW - $1 * 86400 - R))" +%Y-%m-%dT%H:%M:%SZ); }
 
+# Basic auth, passed to curl in a config file rather than on the command line,
+# where other users could read it in the process list.
+CURL_AUTH=()
+if [[ -n ${EHRBASE_USER:-} ]]; then
+  CURL_CONFIG=$(mktemp)
+  trap 'rm -f "$CURL_CONFIG"' EXIT
+  esc() { local v=${1//\\/\\\\}; printf %s "${v//\"/\\\"}"; }
+  printf 'user = "%s:%s"\n' "$(esc "$EHRBASE_USER")" "$(esc "${EHRBASE_PASSWORD:-}")" >"$CURL_CONFIG"
+  CURL_AUTH=(-K "$CURL_CONFIG")
+fi
+
 # api METHOD PATH [curl args...] → body on stdout; fails with the response on HTTP >= 400
 api() {
   local method=$1 path=$2 out code
   shift 2
   out=$(mktemp)
-  code=$(curl -sS -o "$out" -w '%{http_code}' -X "$method" "$API$path" "$@")
+  code=$(curl -sS -o "$out" -w '%{http_code}' "${CURL_AUTH[@]}" -X "$method" "$API$path" "$@")
   if ((code >= 400)); then
     echo "seed.sh: $method $path → HTTP $code" >&2
     cat "$out" >&2; echo >&2
@@ -57,10 +69,10 @@ api() {
 
 echo "Waiting for EHRbase at $EHRBASE_URL ..."
 for _ in $(seq 60); do
-  curl -sf -o /dev/null "$EHRBASE_URL/rest/status" && break
+  curl -sf -o /dev/null "${CURL_AUTH[@]}" "$EHRBASE_URL/rest/status" && break
   sleep 5
 done
-curl -sf -o /dev/null "$EHRBASE_URL/rest/status" || { echo "seed.sh: EHRbase not reachable" >&2; exit 1; }
+curl -sf -o /dev/null "${CURL_AUTH[@]}" "$EHRBASE_URL/rest/status" || { echo "seed.sh: EHRbase not reachable" >&2; exit 1; }
 
 # --- Templates ---------------------------------------------------------------
 existing=$(api GET /definition/template/adl1.4 -H 'Accept: application/json' | jq -r '.[].template_id')

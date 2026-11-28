@@ -1,11 +1,53 @@
+# Path syntax the app never sends and EHRbase (Tomcat) may read differently
+# from nginx: `;` parameters (`..;`), encoded `.`, `/` or `\`, `\`, `//` and
+# dot segments. Matched on the raw path (the query string may hold anything),
+# so what EHRbase receives is the path the locations below checked.
+map $request_uri $ehrbase_unsafe_path {
+    "~*^[^?]*(;|%2[ef]|%5c|\\|//|/\.\.?(/|\?|$))" 1;
+    default 0;
+}
+
 server {
     listen 80;
     root /usr/share/nginx/html;
 
-    # Same-origin proxy to EHRbase, mirroring the Vite dev proxy.
-    location /ehrbase/ {
+    # Same-origin proxy to EHRbase, mirroring the Vite dev proxy. It's
+    # read-only: the app only reads and runs AQL queries, so that is all it
+    # lets through. Keep the rules in step with the guard in vite.config.ts.
+
+    # AQL is read-only by definition.
+    location = /ehrbase/rest/openehr/v1/query/aql {
+        if ($ehrbase_unsafe_path) {
+            return 400;
+        }
+        if ($request_method !~ ^(GET|HEAD|POST)$) {
+            return 405;
+        }
         proxy_pass ${EHRBASE_URL};
         proxy_set_header Host $proxy_host;
+        # Credentials for EHRbase, from EHRBASE_USER/EHRBASE_PASSWORD or
+        # EHRBASE_AUTHORIZATION (see nginx/19-ehrbase-env.envsh). This also drops
+        # any Authorization header the browser sends; nginx omits it when empty.
+        proxy_set_header Authorization "${EHRBASE_AUTHORIZATION}";
+    }
+
+    # Everything else in the openEHR REST API: reads only.
+    location /ehrbase/rest/openehr/v1/ {
+        if ($ehrbase_unsafe_path) {
+            return 400;
+        }
+        if ($request_method !~ ^(GET|HEAD)$) {
+            return 405;
+        }
+        proxy_pass ${EHRBASE_URL};
+        proxy_set_header Host $proxy_host;
+        # As above.
+        proxy_set_header Authorization "${EHRBASE_AUTHORIZATION}";
+    }
+
+    # The rest of EHRbase (admin and management APIs, status, …) isn't proxied.
+    location /ehrbase/ {
+        return 404;
     }
 
     location / {
