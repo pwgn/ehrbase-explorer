@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
+    "check:urls": "node scripts/check-external-urls.mjs",
     "preview": "vite preview",
     "dev:box": "VITE_POLL=1 vite --host 0.0.0.0"
   },
