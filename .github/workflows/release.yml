@@ -12,7 +12,23 @@ permissions:
   packages: write
 
 jobs:
+  # The same checks as CI, so a tag on an unchecked commit publishes nothing.
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - run: npm run check:urls
+      - run: scripts/demo-smoke.sh
+
   image:
+    needs: check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

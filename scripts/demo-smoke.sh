@@ -32,7 +32,8 @@ docker compose up -d --build --wait --wait-timeout 600
 headers=$(curl -fsS -D - -o /dev/null "$BASE/")
 grep -qi "^content-security-policy: default-src 'none'" <<<"$headers" || fail "no CSP on /"
 grep -qi '^x-content-type-options: nosniff' <<<"$headers" || fail "no nosniff on /"
-curl -fsS "$BASE/" | grep -q '<div id="root">' || fail "/ isn't the app"
+body=$(curl -fsS "$BASE/")
+grep -q '<div id="root">' <<<"$body" || fail "/ isn't the app"
 ok "app served with CSP"
 
 # Seeded data through the read-only proxy.
@@ -53,8 +54,10 @@ ok "writes 405, management 404"
 
 # Only the explorer is published.
 for svc in ehrbase postgres; do
-  [[ -z $(docker compose ps -q "$svc" | xargs docker inspect -f '{{json .NetworkSettings.Ports}}' | jq -r '.[]? // empty | .[]?.HostPort') ]] ||
-    fail "$svc publishes a port"
+  id=$(docker compose ps -q "$svc")
+  [[ -n $id ]] || fail "no running $svc container"
+  ports=$(docker inspect -f '{{json .NetworkSettings.Ports}}' "$id" | jq -r '.[]? // empty | .[]?.HostPort')
+  [[ -z $ports ]] || fail "$svc publishes a port: $ports"
 done
 ok "only the explorer is published"
 

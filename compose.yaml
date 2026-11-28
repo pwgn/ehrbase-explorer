@@ -30,6 +30,7 @@ volumes:
 services:
   postgres:
     image: ehrbase/ehrbase-v2-postgres:16.2
+    restart: on-failure
     networks: [cdr]
     environment:
       POSTGRES_USER: postgres
@@ -41,13 +42,16 @@ services:
     volumes:
       - postgres:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d ehrbase"]
+      # Over TCP: during initdb a temporary server answers on the socket only,
+      # and EHRbase must not connect until the real one is up.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d ehrbase"]
       interval: 5s
       timeout: 5s
       retries: 20
 
   ehrbase:
     image: ehrbase/ehrbase:2.24.0
+    restart: on-failure
     networks: [cdr]
     depends_on:
       postgres:
@@ -95,6 +99,7 @@ services:
 
   explorer:
     build: .
+    restart: on-failure
     # To run a released image instead of building:
     # image: ghcr.io/pwgn/ehrbase-explorer:<version>
     networks: [cdr, web]
