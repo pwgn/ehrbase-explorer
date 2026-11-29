@@ -9,7 +9,9 @@
     "lint": "oxlint",
     "check:urls": "node scripts/check-external-urls.mjs",
     "preview": "vite preview",
-    "dev:box": "VITE_POLL=1 vite --host 0.0.0.0"
+    "dev:box": "VITE_POLL=1 vite --host 0.0.0.0",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
     "@codemirror/lang-sql": "^6.10.0",
@@ -35,6 +37,7 @@
     "oxlint": "^1.90.0",
     "tailwindcss": "^4.3.5",
     "typescript": "~7.0.2",
-    "vite": "^8.3.6"
+    "vite": "^8.3.6",
+    "vitest": "^5.1.2"
   }
 }

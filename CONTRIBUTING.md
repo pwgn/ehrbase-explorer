@@ -24,6 +24,7 @@ Before opening a pull request:
 ```sh
 npm run lint
 npm run build        # runs the type check
+npm test             # unit tests (Vitest)
 npm run check:urls   # dist/ may name only allowlisted hosts
 scripts/demo-smoke.sh   # optional: CI runs it; builds the demo stack from nothing (~4 min)
 ```
@@ -100,6 +101,11 @@ alias npm='docker run --rm -it --network=host -v "$PWD":/work -w /work -u "$(id 
 
 **Code changes** hot-reload; nothing to restart.
 
+**Tests:** the pure logic in `src/lib/` (routing, field tree and AQL, FLAT
+rendering, formatting) has unit tests next to it; `npm run test:watch` reruns
+them as you edit. Add or update a test with any change there. Fixtures come
+from the `cdr/` seed data, never from real records.
+
 **Dependencies:** after `npm install` or a `package.json` change, restart Vite
 (stop and rerun `npm run dev`). It pre-bundles dependencies at
 startup and won't pick up new ones reliably until it restarts. Check the result with
@@ -153,6 +159,7 @@ a look before it's allowed.
 - `src/lib/flat.ts` – FLAT composition → sections → entries → fields
 - `src/lib/fieldTree.ts` – field explorer tree and AQL generation
 - `src/lib/format.ts` – date and unit formatting
+- `src/lib/*.test.ts` – unit tests (Vitest); `src/lib/fixtures/` holds web templates and FLAT compositions from the synthetic seed data
 - `src/views/` – Browse views (overview, templates, patient list, patient, composition, field explorer, breadcrumbs) and the AQL view
 - `src/components/ui/` – shadcn/ui-style primitives (button, card, badge, table, alert, …)
 - `src/components/` – shared tables, field tree, template list, empty/loading/error states
