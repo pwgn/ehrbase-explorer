@@ -157,7 +157,11 @@ shadcn/ui-style components (Radix primitives, Lucide icons).
 
 ## Security
 
-See [SECURITY.md](SECURITY.md) for how to report a vulnerability.
+- **No login.** Anyone who can reach the app can read everything the EHRbase
+  account behind it can read. Restricting access is up to whoever runs it.
+- **Read-only, not read-limited.** The proxy refuses writes, but AQL can read
+  any data the account can, so give it the least access that works.
+- **Synthetic data only** in demos, screenshots and bug reports.
 
 ## License
 

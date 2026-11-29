@@ -6,8 +6,7 @@ body:
     attributes:
       value: |
         **Never include real patient data** (ids, names, compositions, screenshots of records).
-        Use synthetic data, e.g. from the demo stack. Security issues go through
-        [private reporting](https://github.com/pwgn/ehrbase-explorer/security/advisories/new) instead.
+        Use synthetic data, e.g. from the demo stack.
   - type: textarea
     id: what
     attributes:
