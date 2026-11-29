@@ -66,13 +66,15 @@ function ehrbaseProxy(): Plugin {
 export default defineConfig({
   plugins: [react(), tailwindcss(), ehrbaseProxy()],
   server: {
-    // Binds 127.0.0.1 by default; `npm run dev:box` binds 0.0.0.0 for the
-    // dev box, which serves it at https://ehrbase-explorer.dev.lokalhost.one.
+    // Binds 127.0.0.1 by default; `npm run dev:box` binds 0.0.0.0 (see
+    // docs/dev-box.md). Vite answers only for localhost and IP addresses,
+    // plus the comma-separated host names in DEV_ALLOWED_HOSTS, such as a
+    // reverse proxy's name in front of it.
     port: 9001,
     strictPort: true,
-    allowedHosts: ['ehrbase-explorer.dev.lokalhost.one'],
-    // The dev box (gVisor) gets no file-change events for edits made from the
-    // host through the bind mount, so `dev:box` polls instead.
+    allowedHosts: (process.env.DEV_ALLOWED_HOSTS ?? '').split(',').map((h) => h.trim()).filter(Boolean),
+    // Some sandboxes (gVisor) get no file-change events for edits made
+    // through a bind mount, so `dev:box` polls instead.
     watch: process.env.VITE_POLL ? { usePolling: true, interval: 300 } : undefined,
     // Proxying keeps the browser on one origin, so EHRbase needs no CORS config.
     proxy: {

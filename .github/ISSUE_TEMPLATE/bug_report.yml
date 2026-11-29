@@ -1,0 +1,48 @@
+name: Bug report
+description: Something doesn't work as described
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Never include real patient data** (ids, names, compositions, screenshots of records).
+        Use synthetic data, e.g. from the demo stack.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The view's URL (without real ids) and any AQL help a lot.
+  - type: input
+    id: version
+    attributes:
+      label: Explorer version
+      description: Image tag or commit.
+    validations:
+      required: true
+  - type: input
+    id: ehrbase
+    attributes:
+      label: EHRbase version
+      placeholder: "2.24.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: runtime
+    attributes:
+      label: How do you run it?
+      options: [Container image, Demo compose stack, npm run dev, Other]
+  - type: input
+    id: browser
+    attributes:
+      label: Browser
+  - type: textarea
+    id: logs
+    attributes:
+      label: Browser console or container logs
+      render: text

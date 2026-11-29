@@ -12,3 +12,5 @@ PLAN.md
 compose.yaml
 scripts
 .github
+docs
+*.md
